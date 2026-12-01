@@ -1,0 +1,126 @@
+{
+  "name": "TrackHabits - Reporte semanal por mail",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "id": "6a2d3b20-0001-4b00-9000-000000000001",
+      "name": "Cada lunes 9:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list"
+        },
+        "options": {}
+      },
+      "id": "6a2d3b20-0002-4b00-9000-000000000002",
+      "name": "Leer registros",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows = $input.all().map((i) => i.json);\nconst TZ = 'America/Argentina/Buenos_Aires';\n\n// Acepta \"2026-12-01\" o \"1/12/2026\" (día/mes/año)\nconst normFecha = (v) => {\n  if (!v) return null;\n  const s = String(v).trim();\n  let m = s.match(/^(\\d{4})-(\\d{2})-(\\d{2})/);\n  if (m) return `${m[1]}-${m[2]}-${m[3]}`;\n  m = s.match(/^(\\d{1,2})\\/(\\d{1,2})\\/(\\d{4})/);\n  if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;\n  return null;\n};\n\n// Rango: los últimos 7 días (hoy incluido), en hora de Buenos Aires\nconst hoyStr = new Date().toLocaleDateString('en-CA', { timeZone: TZ });\nconst base = new Date(hoyStr + 'T12:00:00Z');\nbase.setUTCDate(base.getUTCDate() - 6);\nconst desdeStr = base.toISOString().slice(0, 10);\n\nconst semana = rows\n  .map((r) => ({\n    fecha: normFecha(r.fecha_registro),\n    nombre:\n      (r.habit_name || '').toString().trim() ||\n      (r.habit_id || 'Sin nombre').toString(),\n  }))\n  .filter((r) => r.fecha && r.fecha >= desdeStr && r.fecha <= hoyStr);\n\n// Si un hábito se registró dos veces el mismo día, cuenta una sola vez\nconst unicos = new Map();\nfor (const r of semana) unicos.set(r.fecha + '|' + r.nombre, r);\nconst lista = [...unicos.values()];\n\nconst porHabito = {};\nfor (const r of lista) porHabito[r.nombre] = (porHabito[r.nombre] || 0) + 1;\nconst ranking = Object.entries(porHabito).sort((a, b) => b[1] - a[1]);\nconst diasActivos = new Set(lista.map((r) => r.fecha)).size;\nconst total = lista.length;\n\nconst esc = (s) =>\n  String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n\nconst filas = ranking\n  .map(\n    ([nombre, cant]) =>\n      `<tr><td style=\"padding:6px 12px;border-bottom:1px solid #eee\">${esc(nombre)}</td>` +\n      `<td style=\"padding:6px 12px;border-bottom:1px solid #eee;text-align:center\">${cant}</td></tr>`\n  )\n  .join('');\n\nconst html =\n  total === 0\n    ? `<div style=\"font-family:Arial,sans-serif\"><h2>Resumen semanal de TrackHabits</h2>` +\n      `<p>Del ${desdeStr} al ${hoyStr} no registraste hábitos completados. ¡Esta semana vamos de nuevo!</p></div>`\n    : `<div style=\"font-family:Arial,sans-serif;max-width:520px\">` +\n      `<h2>Resumen semanal de TrackHabits</h2>` +\n      `<p>Período: ${desdeStr} al ${hoyStr}</p>` +\n      `<ul><li><b>${total}</b> hábitos completados</li>` +\n      `<li><b>${diasActivos}</b> de 7 días con actividad</li>` +\n      `<li>Hábito más constante: <b>${esc(ranking[0][0])}</b> (${ranking[0][1]} veces)</li></ul>` +\n      `<table style=\"border-collapse:collapse;width:100%\">` +\n      `<tr style=\"background:#f4f4f4\"><th style=\"padding:6px 12px;text-align:left\">Hábito</th>` +\n      `<th style=\"padding:6px 12px\">Veces</th></tr>${filas}</table>` +\n      `<p style=\"color:#888;font-size:12px\">Enviado automáticamente por n8n.</p></div>`;\n\nreturn [\n  {\n    json: {\n      subject: `TrackHabits: tu resumen semanal (${desdeStr} al ${hoyStr})`,\n      html,\n      total,\n    },\n  },\n];\n"
+      },
+      "id": "6a2d3b20-0003-4b00-9000-000000000003",
+      "name": "Armar reporte",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "TU_MAIL@gmail.com",
+        "subject": "={{ $json.subject }}",
+        "emailType": "html",
+        "message": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "6a2d3b20-0004-4b00-9000-000000000004",
+      "name": "Enviar mail",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        660,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Cada lunes 9:00": {
+      "main": [
+        [
+          {
+            "node": "Leer registros",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer registros": {
+      "main": [
+        [
+          {
+            "node": "Armar reporte",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Armar reporte": {
+      "main": [
+        [
+          {
+            "node": "Enviar mail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Argentina/Buenos_Aires"
+  }
+}
