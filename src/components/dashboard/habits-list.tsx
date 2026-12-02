@@ -39,9 +39,13 @@ export function HabitsList() {
     onSuccess: (_res, vars) => {
       qc.invalidateQueries({ queryKey: ["habit_logs"] });
       // Fire-and-forget: notifica a n8n cuando se completa un hábito.
-      if (!vars.done) {
+            if (!vars.done) {
+        const habitName = habitsQ.data?.find((h) => h.id === vars.id)?.name;
         fireN8n({
-          data: { event: "habit.completed", data: { habit_id: vars.id, log_date: today } },
+          data: {
+            event: "habit.completed",
+            data: { habit_id: vars.id, habit_name: habitName, log_date: today },
+          },
         }).catch(() => {});
       }
     },
